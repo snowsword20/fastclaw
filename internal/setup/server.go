@@ -347,6 +347,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc("POST /api/chat/retry", auth(s.handleChatRetry))
 	mux.HandleFunc("POST /api/chat/variant", auth(s.handleChatVariant))
 	mux.HandleFunc("GET /api/chat/todo", auth(s.handleChatTodo))
+	mux.HandleFunc("GET /api/chat/image-models", auth(s.handleChatImageModels))
 	mux.HandleFunc("GET /api/chat/sessions", auth(s.handleChatSessions))
 	mux.HandleFunc("PUT /api/chat/sessions/{key}", auth(s.handleRenameSession))
 	mux.HandleFunc("DELETE /api/chat/sessions/{key}", auth(s.handleDeleteSession))
