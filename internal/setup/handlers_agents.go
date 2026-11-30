@@ -1013,16 +1013,33 @@ func (s *Server) resolveSystemFileTarget(w http.ResponseWriter, r *http.Request,
 // workspaceSessionScope translates the URL `?sessionId=` token into
 // the directory name used under workspaces/<agent>/sessions/. The URL
 // token is the session_key (so the dashboard can address any session
-// uniformly), but workspace artifacts are namespaced by chat_id
-// instead — that's what the agent runtime passed at write time.
+// uniformly).
 //
-// Returns the chat_id when the session_key resolves under the caller's
-// (user_id, agent_id). Returns "" when the lookup fails — including
-// the case where the session belongs to a DIFFERENT user — so callers
-// don't accidentally widen scope into another user's files. Pre-fix
-// behavior was to fall back to the raw URL token; on a public agent
-// that let a non-owner caller pass a known chat_id of the owner and
-// read its files because the resulting scope was sessions/<their chat>/.
+// Web chat sessions scope by the SESSION KEY — the same rule the
+// agent's own workspace uses (agent.workspaceScopeFor). A web chat's
+// chat id is its session key, so the two only diverge in two cases:
+//
+//   - Fork branches keep the SOURCE chat's chatID but get a fresh
+//     gateway-minted key (s-<ms>-<rand>) and a fresh workspace
+//     restored to the fork point. Scoping by chatID routed a fork's
+//     file panel to the source chat's directory, so the branch showed
+//     the wrong tree (or nothing at all, once clients filter by
+//     session prefix). Key shape disambiguates: fork keys are exactly
+//     the gateway-minted s- form.
+//   - End-user API conversations (scene-edit / image flows) key like
+//     "tool:action:ref" with a pipeline-chosen chatID — their
+//     artifacts were written under the chatID, so they keep chatID
+//     scoping.
+//
+// IM channels keep the chatID scope — group chats share one workspace
+// across sessions (legacy behavior).
+//
+// Returns "" when the lookup fails — including the case where the
+// session belongs to a DIFFERENT user — so callers don't accidentally
+// widen scope into another user's files. Pre-fix behavior was to fall
+// back to the raw URL token; on a public agent that let a non-owner
+// caller pass a known chat_id of the owner and read its files because
+// the resulting scope was sessions/<their chat>/.
 func (s *Server) workspaceSessionScope(ctx context.Context, agentID, urlToken string) string {
 	tok := strings.TrimSpace(urlToken)
 	if tok == "" || s.dataStore == nil {
@@ -1032,11 +1049,17 @@ func (s *Server) workspaceSessionScope(ctx context.Context, agentID, urlToken st
 	if uid == "" {
 		return ""
 	}
-	_, _, chatID, err := s.dataStore.LookupSessionTriple(ctx, uid, agentID, tok)
+	channel, _, chatID, err := s.dataStore.LookupSessionTriple(ctx, uid, agentID, tok)
 	if err != nil || chatID == "" {
 		return ""
 	}
-	return chatID
+	if channel != "web" {
+		return chatID
+	}
+	if chatID != tok && !newWebSessionKey.MatchString(tok) {
+		return chatID
+	}
+	return tok
 }
 
 // newWebSessionKey matches the session ids the web client mints for a new
@@ -1080,9 +1103,16 @@ func (s *Server) foreignSessionChatID(ctx context.Context, agentID, sessionKey s
 	if err != nil || owner == "" {
 		return ""
 	}
-	_, _, chatID, err := s.dataStore.LookupSessionTriple(ctx, owner, agentID, tok)
+	channel, _, chatID, err := s.dataStore.LookupSessionTriple(ctx, owner, agentID, tok)
 	if err != nil {
 		return ""
+	}
+	// Same rule as workspaceSessionScope: web chat sessions scope by
+	// key (fork branches own their workspace); end-user pipeline
+	// conversations (non-s- keys with a diverged chatID) and non-web
+	// channels keep chatID.
+	if channel == "web" && (chatID == tok || newWebSessionKey.MatchString(tok)) {
+		return tok
 	}
 	return chatID
 }
