@@ -3,6 +3,7 @@ package setup
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -61,14 +62,16 @@ func (s *Server) handleChatStop(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, 200, map[string]any{"ok": true})
 }
 
-// Bookmarked URLs may use the opaque DB key while a new chat starts with
-// its web chat ID. Both must observe and cancel the same executing turn.
+// Turn slots, SSE hub channels and session_events streams key on the
+// EXACT web session key as given by the caller. The old code normalized
+// the token to its chat_id here; fork branches keep the SOURCE chat's
+// chat_id, so that collapsed the whole fork lineage onto one turn slot
+// and one event channel — a running turn in one branch lit up every
+// sibling ("already running" 409s between branches, siblings showing
+// another branch's live events). Ordinary web chats have
+// chat_id == session_key, so keying by the token as given preserves the
+// legacy "bookmark carries the chat id" behavior while keeping fork
+// branches independent.
 func (s *Server) chatEventSessionID(r *http.Request, agentID, sessionID string) string {
-	if s.dataStore != nil {
-		channel, _, chatID, err := s.dataStore.LookupSessionTriple(r.Context(), s.effectiveUserID(r), agentID, sessionID)
-		if err == nil && channel == "web" && chatID != "" {
-			return chatID
-		}
-	}
-	return sessionID
+	return strings.TrimSpace(sessionID)
 }

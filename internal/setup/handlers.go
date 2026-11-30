@@ -2050,9 +2050,9 @@ func (s *Server) handleChatSessions(w http.ResponseWriter, r *http.Request) {
 	s.chatTurnsMu.Lock()
 	for i := range sessions {
 		run := s.chatTurns[teamRunKey{s.effectiveUserID(r), ag.Name(), sessions[i].ID}]
-		if run == nil {
-			run = s.chatTurns[teamRunKey{s.effectiveUserID(r), ag.Name(), sessions[i].ChatID}]
-		}
+		// Keyed by the session's own ID only — the old ChatID fallback
+		// re-flagged every fork sibling while a turn ran anywhere in the
+		// lineage (branches share the source chat's chat_id).
 		if run != nil {
 			sessions[i].Status = run.status
 		} else if ag.SessionTurnActive(sessions[i].ID) {
