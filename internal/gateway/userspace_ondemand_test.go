@@ -166,7 +166,7 @@ func TestAppUserBYOKOverridesOwnerAndAgent(t *testing.T) {
 	}
 	mb := bus.New()
 	for _, tc := range []struct{ uid, want string }{{"alice", "byok-mine/m"}, {"bob", "system/owner"}} {
-		sp, err := loadUserSpace(ctx, tc.uid, mb, st, nil, nil, nil, nil, nil, nil)
+		sp, err := loadUserSpace(ctx, tc.uid, mb, st, nil, nil, nil, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
